@@ -1,0 +1,7 @@
+# 实验 0 必需
+pyseekdb==1.4.0.post1
+
+# 实验 1（RAG）起使用
+sentence-transformers==6.1.0
+datasets==5.0.1
+openai==3.17.0
