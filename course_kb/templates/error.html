@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} · 出错了{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px;margin:60px auto;text-align:center">
+  <h2 style="font-size:34px;margin-bottom:6px">{{ code }}</h2>
+  <p>{{ message }}</p>
+  <p style="margin-top:20px"><a class="btn" href="{{ url_for('courses') }}">返回课程列表</a></p>
+</div>
+{% endblock %}

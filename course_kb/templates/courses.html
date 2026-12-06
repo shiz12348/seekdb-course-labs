@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}课程列表{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>{{ '我负责的课程' if user.role=='teacher' else '全部课程' }}
+    <small>{{ '教师只能管理自己负责课程的教学资料' if user.role=='teacher' else '选课后可查看课程公共资料并提出问题' }}</small>
+  </h2>
+</div>
+
+<div class="grid">
+  {% for c in courses %}
+  <div class="card course-card">
+    <h3><a href="{{ url_for('course_detail', course_id=c.id) }}">{{ c.name }}</a></h3>
+    <p class="meta">课程号 {{ c.course_code }} · {{ c.term }}</p>
+    <p class="meta">授课教师：{{ c.teacher_name }}</p>
+    <p class="meta">容量：{{ c.enrolled_count }}/{{ c.capacity }}
+      {% if c.enrolled_count >= c.capacity %}<span class="badge private">已满</span>{% endif %}
+    </p>
+
+    {% if user.role == 'student' %}
+      {% if c.my_status == 'active' %}
+        <p><span class="badge ready">已选</span></p>
+        <div class="row" style="gap:8px">
+          <a class="btn small" href="{{ url_for('course_detail', course_id=c.id) }}">进入课程</a>
+          <form class="inline" method="post" action="{{ url_for('dropout', course_id=c.id) }}"
+                onsubmit="return confirm('确认退课？')">
+            <button class="small gray" type="submit">退课</button>
+          </form>
+        </div>
+      {% else %}
+        <p><span class="badge">未选</span></p>
+        <form method="post" action="{{ url_for('enroll', course_id=c.id) }}">
+          <button class="small" type="submit">选课</button>
+        </form>
+      {% endif %}
+    {% else %}
+      <div class="row" style="gap:8px">
+        <a class="btn small" href="{{ url_for('course_detail', course_id=c.id) }}">管理资料</a>
+        <a class="btn small gray" href="{{ url_for('ask', course_id=c.id) }}">课程问答</a>
+      </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

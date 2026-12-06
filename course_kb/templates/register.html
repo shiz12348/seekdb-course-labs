@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}学生注册{% endblock %}
+{% block content %}
+<div class="login-box card">
+  <h2>学生注册</h2>
+  <form method="post">
+    <label>用户名（至少 3 位）</label>
+    <input type="text" name="username" required>
+    <label>密码（至少 6 位）</label>
+    <input type="password" name="password" required>
+    <label>姓名</label>
+    <input type="text" name="real_name" required>
+    <div class="row">
+      <div><label>学号</label><input type="text" name="student_no"></div>
+      <div><label>邮箱</label><input type="email" name="email"></div>
+    </div>
+    <div style="margin-top:16px"><button type="submit" style="width:100%">注册</button></div>
+  </form>
+  <p class="meta" style="margin-top:14px">已有账号？<a href="{{ url_for('login') }}">去登录</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}个人信息{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px">
+  <h2>个人信息维护</h2>
+  <p class="meta">用户名：<b>{{ user.username }}</b>　角色：<span class="badge">{{ '教师' if user.role=='teacher' else '学生' }}</span>
+    {% if user.student_no %}　学号：{{ user.student_no }}{% endif %}</p>
+  <form method="post">
+    <label>姓名</label>
+    <input type="text" name="real_name" value="{{ user.real_name }}" required>
+    <label>邮箱</label>
+    <input type="email" name="email" value="{{ user.email or '' }}">
+    <label>修改密码（留空表示不修改）</label>
+    <input type="password" name="new_password" placeholder="至少 6 位">
+    <div style="margin-top:16px"><button type="submit">保存</button></div>
+  </form>
+</div>
+{% endblock %}

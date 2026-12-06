@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# 阶段三：上传的原始资料与缓存
+course_kb/uploads/*
+!course_kb/uploads/.gitkeep
+course_kb/__pycache__/

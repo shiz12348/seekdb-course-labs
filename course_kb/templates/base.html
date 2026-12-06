@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}智能课程知识库{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><a href="{{ url_for('courses') }}">课程知识库 <span class="sub">SeekDB RAG</span></a></div>
+  {% if user %}
+  <nav>
+    <a href="{{ url_for('courses') }}">课程</a>
+    <a href="{{ url_for('stats') }}">统计</a>
+    <a href="{{ url_for('profile') }}">个人信息</a>
+    <span class="who">{{ user.real_name }} · {{ '教师' if user.role=='teacher' else '学生' }}</span>
+    <a class="btn-ghost" href="{{ url_for('logout') }}">退出</a>
+  </nav>
+  {% endif %}
+</header>
+
+<main class="container">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flashes">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="foot">数据来源：MySQL 业务库 + SeekDB 向量库 · 向量模型 bge-small-zh-v1.5</footer>
+</body>
+</html>

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}课程问答 · {{ course.name }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>{{ course.name }} · 课程问答</h2>
+  <p class="meta">
+    检索范围：{{ '本课程全部资料（教师视角）' if is_owner else '教师公开资料 + 你自己上传的个人资料' }}。
+    其他同学的私人资料不会进入候选集。
+  </p>
+  <form method="post">
+    <label>你的问题</label>
+    <textarea name="question" placeholder="例如：结合老师的课件和我上传的笔记，解释 BCNF 与 3NF 的区别">{{ question }}</textarea>
+    <div style="margin-top:12px"><button type="submit">提问</button></div>
+  </form>
+</div>
+
+{% if answer %}
+<div class="card">
+  <h3>回答
+    <small>{{ '由大模型基于检索资料生成' if used_llm else '未配置大模型 Key，降级为检索片段摘要' }} · 耗时 {{ latency }} ms</small>
+  </h3>
+  <div class="answer">{{ answer }}</div>
+</div>
+
+<div class="card">
+  <h3>引用来源 <small>向量检索命中 {{ hits|length }} 个片段（已按权限过滤）</small></h3>
+  {% if hits %}
+    {% for h in hits %}
+    <div class="hit">
+      <div class="hit-head">
+        <span><b>[来源{{ loop.index }}]</b> 《{{ h.material_title }}》 第 {{ h.metadata.chunk_index + 1 }} 段
+          · 上传者：{{ h.owner_name }}（{{ '教师' if h.owner_role=='teacher' else '学生' }}）</span>
+        <span>相似度 {{ h.similarity }}</span>
+      </div>
+      <div class="hit-body">{{ h.content }}</div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="empty">没有命中的片段，可以换个问法，或先让教师上传相关课件。</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h3>我的最近提问</h3>
+  {% if history %}
+  <table>
+    <thead><tr><th>时间</th><th>问题</th><th>命中片段</th><th>耗时</th></tr></thead>
+    <tbody>
+    {% for q in history %}
+      <tr><td class="meta">{{ q.created_at.strftime('%m-%d %H:%M') }}</td>
+          <td>{{ q.question }}</td>
+          <td class="meta">{{ (q.hit_chunk_ids or '')[:40] }}</td>
+          <td class="meta">{{ q.latency_ms }} ms</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">还没有提问记录。</p>{% endif %}
+</div>
+{% endblock %}

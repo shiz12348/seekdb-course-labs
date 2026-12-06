@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ course.name }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>{{ course.name }} <small>{{ course.course_code }} · {{ course.term }}</small></h2>
+  <p class="meta">授课教师：{{ course.teacher_name }}　
+    容量：{{ course.enrolled_count }}/{{ course.capacity }}　
+    {% if is_owner %}<span class="badge public">你是本课程教师</span>{% else %}<span class="badge">已选课学生</span>{% endif %}
+  </p>
+  {% if course.description %}<p>{{ course.description }}</p>{% endif %}
+  <p class="meta">资料 {{ mstat.total or 0 }} 份（公开 {{ mstat.public_cnt or 0 }} / 私有 {{ mstat.private_cnt or 0 }}），
+     已建立索引 {{ mstat.ready_cnt or 0 }} 份</p>
+  <a class="btn" href="{{ url_for('ask', course_id=course.id) }}">进入课程问答（RAG）</a>
+</div>
+
+<div class="card">
+  <h3>上传资料 <small>
+    {% if is_owner %}教师资料默认为公开，全班可选课学生可见{% else %}学生资料强制为私有，仅自己可见{% endif %}
+  </small></h3>
+  <form method="post" action="{{ url_for('upload_material', course_id=course.id) }}" enctype="multipart/form-data">
+    <div class="row">
+      <div style="flex:2"><label>资料标题（留空取文件名）</label><input type="text" name="title" placeholder="例如：第3章 BCNF 与 3NF 的区别"></div>
+      <div><label>文件（{{ allowed }}，≤{{ max_mb }}MB）</label><input type="file" name="file" required></div>
+      {% if is_owner %}
+      <div><label>可见性</label>
+        <select name="visibility">
+          <option value="public">公开（学生可见）</option>
+          <option value="private">私有（仅自己可见）</option>
+        </select>
+      </div>
+      {% endif %}
+    </div>
+    <div style="margin-top:14px"><button type="submit">上传并建立检索索引</button></div>
+  </form>
+  <p class="meta" style="margin-top:10px">上传后系统会抽取正文 → 按 300 字切块 → BGE 向量化 → 写入 SeekDB，索引状态会显示在下方表格里。</p>
+</div>
+
+<div class="card">
+  <h3>资料列表</h3>
+  {% if materials %}
+  <table>
+    <thead>
+      <tr><th>标题</th><th>上传者</th><th>类型/大小</th><th>可见性</th><th>索引</th><th>分块</th><th>操作</th></tr>
+    </thead>
+    <tbody>
+    {% for m in materials %}
+      <tr>
+        <td><b>{{ m.title }}</b><br><span class="meta">{{ m.filename }}</span></td>
+        <td>{{ m.owner_name }}<br><span class="meta">{{ '教师' if m.owner_role=='teacher' else '学生' }}</span></td>
+        <td>{{ m.file_type }}<br><span class="meta">{{ (m.size_bytes/1024)|round(1) }} KB</span></td>
+        <td><span class="badge {{ m.visibility }}">{{ '公开' if m.visibility=='public' else '私有' }}</span></td>
+        <td><span class="badge {{ m.index_status }}">{{ {'ready':'已索引','failed':'失败','pending':'处理中'}[m.index_status] }}</span></td>
+        <td>{{ m.chunk_count }}</td>
+        <td>
+          {% if is_owner and m.index_status == 'failed' %}
+          <form class="inline" method="post" action="{{ url_for('reindex', material_id=m.id) }}">
+            <button class="small gray" type="submit">重建索引</button>
+          </form>
+          {% endif %}
+          {% if is_owner and m.owner_role == 'teacher' %}
+          <form class="inline" method="post" action="{{ url_for('change_visibility', material_id=m.id) }}">
+            <input type="hidden" name="visibility" value="{{ 'private' if m.visibility=='public' else 'public' }}">
+            <button class="small gray" type="submit">{{ '设为私有' if m.visibility=='public' else '设为公开' }}</button>
+          </form>
+          {% endif %}
+          {% if is_owner or m.owner_id == user.id %}
+          <form class="inline" method="post" action="{{ url_for('delete_material', material_id=m.id) }}"
+                onsubmit="return confirm('删除后不可恢复，且会同步清理检索数据。确认删除？')">
+            <button class="small danger" type="submit">删除</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">暂无资料。{% if is_owner %}上传课件或教学大纲后，学生就能在问答中检索到。{% else %}你只能看到教师公开资料和自己上传的资料。{% endif %}</p>
+  {% endif %}
+</div>
+
+{% if is_owner %}
+<div class="card">
+  <h3>选课学生 <small>共 {{ students|length }} 条记录</small></h3>
+  {% if students %}
+  <table>
+    <thead><tr><th>姓名</th><th>学号</th><th>状态</th><th>选课时间</th></tr></thead>
+    <tbody>
+    {% for s in students %}
+      <tr><td>{{ s.real_name }}</td><td>{{ s.student_no or '-' }}</td>
+          <td>{% if s.status=='active' %}<span class="badge ready">在修</span>{% else %}<span class="badge">已退课</span>{% endif %}</td>
+          <td class="meta">{{ s.created_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">还没有学生选课。</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}统计{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>课程与资料统计</h2>
+  <p class="meta">本页数据来自多表 JOIN 聚合（课程 ⋈ 教师 ⋈ 资料 ⋈ 分块），向量库当前共 {{ vector_cnt }} 条向量。</p>
+  <table>
+    <thead>
+      <tr><th>课程</th><th>教师</th><th>学期</th><th>选课/容量</th><th>资料数</th><th>公开资料</th><th>分块数</th></tr>
+    </thead>
+    <tbody>
+    {% for c in course_stats %}
+      <tr>
+        <td><b>{{ c.name }}</b><br><span class="meta">{{ c.course_code }}</span></td>
+        <td>{{ c.teacher_name }}</td>
+        <td>{{ c.term }}</td>
+        <td>{{ c.enrolled_count }}/{{ c.capacity }}</td>
+        <td>{{ c.material_cnt }}</td>
+        <td>{{ c.public_cnt }}</td>
+        <td>{{ c.chunk_cnt }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>选课人数与剩余名额 <small>HAVING 过滤掉无人选的课程</small></h3>
+  <table>
+    <thead><tr><th>课程</th><th>在修人数</th><th>容量</th><th>剩余名额</th></tr></thead>
+    <tbody>
+    {% for e in enroll_stats %}
+      <tr><td>{{ e.name }}</td><td>{{ e.active_cnt }}</td><td>{{ e.capacity }}</td><td>{{ e.remain }}</td></tr>
+    {% else %}
+      <tr><td colspan="4" class="empty">暂无选课数据。</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>学生选课情况 <small>按人数聚合</small></h3>
+  <table>
+    <thead><tr><th>姓名</th><th>学号</th><th>在修课程数</th></tr></thead>
+    <tbody>
+    {% for s in student_stats %}
+      <tr><td>{{ s.real_name }}</td><td>{{ s.student_no or '-' }}</td><td>{{ s.course_cnt }}</td></tr>
+    {% else %}
+      <tr><td colspan="3" class="empty">暂无数据。</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>问答情况</h3>
+  <p><span class="stats-num">{{ qa_stat.qa_cnt }}</span> 次提问 ·
+     平均耗时 {{ qa_stat.avg_latency|round(0)|int }} ms ·
+     其中 {{ qa_stat.llm_cnt }} 次由大模型直接生成</p>
+</div>
+{% endblock %}

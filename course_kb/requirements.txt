@@ -1,0 +1,8 @@
+Flask>=3.0
+PyMySQL>=1.1
+pyseekdb==1.4.0.post1
+sentence-transformers>=3.0
+# CPU 版 torch（无 GPU 的机器请用：pip install torch --index-url https://download.pytorch.org/whl/cpu）
+torch>=2.2
+pypdf>=4.0
+python-docx>=1.1
