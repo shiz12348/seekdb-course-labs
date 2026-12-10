@@ -718,7 +718,7 @@ def stats():
                       u.real_name AS teacher_name,
                       COUNT(DISTINCT m.id) AS material_cnt,
                       COUNT(DISTINCT ch.id) AS chunk_cnt,
-                      COALESCE(SUM(m.visibility='public'), 0) AS public_cnt
+                      COALESCE(COUNT(DISTINCT CASE WHEN m.visibility='public' THEN m.id END), 0) AS public_cnt
                FROM courses c
                JOIN users u ON u.id = c.teacher_id
                LEFT JOIN materials m ON m.course_id = c.id
