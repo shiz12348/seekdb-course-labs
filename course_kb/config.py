@@ -1,7 +1,30 @@
-"""全局配置：全部通过环境变量覆盖，便于在不同机器上复现运行。"""
+"""全局配置：全部通过环境变量覆盖，便于在不同机器上复现运行。
+
+优先级：真实环境变量 > 同目录下的 .env 文件 > 本文件里的默认值。
+.env 已写入 .gitignore，用于放 DEEPSEEK_API_KEY 这类不该进仓库的东西。
+"""
 import os
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_dotenv(path: str) -> None:
+    """极简 .env 解析：每行 KEY=VALUE，支持 # 注释与引号，不覆盖已有环境变量。"""
+    if not os.path.isfile(path):
+        return
+    with open(path, "r", encoding="utf-8-sig") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key:
+                os.environ.setdefault(key, value)
+
+
+_load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 
 class Config:

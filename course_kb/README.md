@@ -56,11 +56,20 @@ bash run.sh
 # 浏览器打开 http://127.0.0.1:5000
 ```
 
-可选：配置大模型后问答由模型生成，不配则自动降级为检索片段摘要。
+可选：配置大模型后问答由模型生成，不配则自动降级为检索片段摘要。把 `course_kb/.env.example` 复制成 `course_kb/.env` 填 Key 即可（`config.py` 启动时自动读取，`os.environ` 已存在的值优先）：
 
 ```bash
-export DEEPSEEK_API_KEY=sk-xxxx        # OpenAI 兼容接口
+cp .env.example .env     # 然后编辑 .env
 ```
+
+```ini
+# 智谱 GLM Flash（免费档，手机号注册即可，国内直连）
+DEEPSEEK_API_KEY=你的Key
+DEEPSEEK_BASE_URL=https://open.bigmodel.cn/api/paas/v4
+DEEPSEEK_MODEL=glm-4.7-flash
+```
+
+也支持 DeepSeek 官方（`https://api.deepseek.com` + `deepseek-chat`）和硅基流动（`https://api.siliconflow.cn/v1` + `Qwen/Qwen2.5-7B-Instruct`）。**`.env` 已在 `.gitignore` 里，不要把 Key 写进 `config.py` 或任何会提交的文件**；换成上述任一服务都不需要改代码，接口走的是 OpenAI 兼容的 `/chat/completions`。
 
 ### 测试账号（密码统一 `123456`）
 

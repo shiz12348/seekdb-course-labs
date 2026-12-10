@@ -3,6 +3,7 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.request
 from typing import Iterable
 
@@ -215,8 +216,12 @@ def build_prompt(question: str, hits: list[dict]) -> str:
     return "【参考资料】\n" + "\n\n".join(blocks) + f"\n\n【问题】\n{question}"
 
 
-def call_llm(prompt: str) -> str:
-    """调用 DeepSeek（OpenAI 兼容 /chat/completions）。失败抛异常，由上层降级。"""
+def call_llm(prompt: str, retries: int = 3) -> str:
+    """调用 OpenAI 兼容接口（DeepSeek / 智谱 GLM / 硅基流动等）。
+
+    免费档常见 429（并发 1、访问量过大）和偶发 5xx，这里重试几次再降级，
+    并把 HTTP 状态码和返回体带进异常信息，便于页面上看出到底卡在哪。
+    """
     payload = json.dumps(
         {
             "model": Config.LLM_MODEL,
@@ -229,18 +234,39 @@ def call_llm(prompt: str) -> str:
         }
     ).encode("utf-8")
 
-    req = urllib.request.Request(
-        Config.LLM_BASE_URL.rstrip("/") + "/chat/completions",
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {Config.LLM_API_KEY}",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    return data["choices"][0]["message"]["content"].strip()
+    url = Config.LLM_BASE_URL.rstrip("/") + "/chat/completions"
+    last_error = None
+
+    for attempt in range(1, retries + 1):
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {Config.LLM_API_KEY}",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            return data["choices"][0]["message"]["content"].strip()
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", "ignore")[:200]
+            last_error = RuntimeError(f"HTTP {exc.code}：{body}")
+            # 429 限流 / 5xx 服务端抖动可以重试，401、402 这类重试也没用
+            if exc.code in (429, 500, 502, 503, 504) and attempt < retries:
+                time.sleep(1.5 * attempt)
+                continue
+            raise last_error from exc
+        except Exception as exc:  # 超时、连接重置
+            last_error = exc
+            if attempt < retries:
+                time.sleep(1.5 * attempt)
+                continue
+            raise
+
+    raise last_error if last_error else RuntimeError("大模型调用失败")
 
 
 def generate_answer(question: str, hits: list[dict]) -> tuple[str, bool]:
@@ -260,7 +286,8 @@ def generate_answer(question: str, hits: list[dict]) -> tuple[str, bool]:
     try:
         return call_llm(prompt), True
     except Exception as exc:  # 网络/额度/超时统一降级
-        lines = [f"大模型调用失败（{type(exc).__name__}），已降级为检索结果摘要：\n"]
+        reason = str(exc)[:160] or type(exc).__name__
+        lines = [f"大模型调用失败（{type(exc).__name__}：{reason}），已降级为检索结果摘要：\n"]
         for i, hit in enumerate(hits[:3], start=1):
             snippet = hit["content"][:160].replace("\n", " ")
             lines.append(f"[来源{i}]《{hit['metadata'].get('material_title', '资料')}》：{snippet}...")
