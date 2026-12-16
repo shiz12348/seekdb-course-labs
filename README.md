@@ -13,6 +13,7 @@
 | 实验 0 | 环境配置与认识向量：建库、建集合、增删改查、向量 Top-K | 已完成 |
 | 阶段二 | 三选一，选定实验 1：RAG 检索增强生成 | 已完成（代码 + 实测记录） |
 | 阶段三 | 综合应用开发：智能课程管理与学习知识库系统 | 已完成（代码 + 云端实测通过） |
+| 实验 3 | 中文语义查询与语义检索（BGE + SeekDB 召回与评测，20 Query / 100 Passage / 40 Gold） | 已完成（10 个脚本 + 全流程实测） |
 
 ## 运行环境
 
@@ -46,6 +47,18 @@ seekdb-course-labs/
 │   ├── 01_seekdb_basics.py    # 建库建集合、插入、查询、更新、删除
 │   └── reference_output.txt   # 参考输出（本机实测）
 ├── lab1_rag/                  # 实验 1：RAG（00~09 十个脚本 + 实测记录）
+├── lab3_semantic/             # 实验 3：中文语义查询与语义检索（00~09 + model_path.py）
+│   ├── 00_check_env.py        # 环境检查：Python/pyseekdb/BGE/设备
+│   ├── 01_semantic_similarity_demo.py   # 4 句相似度演示（Cosine 与 L2 等价）
+│   ├── 02_prepare_semantic_dataset.py   # 生成 20 Query / 100 Passage / 40 Gold
+│   ├── 03_build_semantic_seekdb.py      # BGE 编码 100 条并写入 SeekDB
+│   ├── 04_single_semantic_query.py      # q001 单条查询
+│   ├── 05_evaluate_semantic_retrieval.py# Recall/Hit/MRR 批量评价
+│   ├── 06_paraphrase_query_test.py      # Original/Colloquial/SemanticRewrite 对比
+│   ├── 07_error_analysis.py             # 错误案例分析
+│   ├── 08_keyword_vs_semantic.py        # 词面 TF-IDF 与语义检索对比
+│   ├── 09_final_summary.py              # 汇总输出 output/experiment3_final_summary.*
+│   └── README.md              # 实验 3 运行说明
 ├── course_kb/                 # 阶段三：智能课程管理与学习知识库系统（题目二）
 │   ├── app.py                 # Flask 应用：路由、权限、业务逻辑、异常处理
 │   ├── db.py                  # MySQL 连接与事务
@@ -56,7 +69,12 @@ seekdb-course-labs/
 │   ├── run.sh                 # 建表 + 灌数据 + 启动
 │   ├── templates/ static/     # 页面模板与样式
 │   └── README.md              # 题目二的详细说明（需求对照、索引设计、演示脚本）
-└── docs/                      # 实验报告与阶段性材料
+└── docs/                      # 实验报告与验收文档
+    ├── 实验0_实验报告.docx
+    ├── 实验3_语义查询实验报告.docx
+    ├── 题目二_智能课程管理与学习知识库实验报告.docx
+    ├── 阶段性实验报告.docx
+    └── 实验1_RAG实验报告.md
 ```
 
 ## 实验 0 运行方式
@@ -72,6 +90,17 @@ python 01_seekdb_basics.py
 1. 任务 1：`query_vector` 改为 `[0.00, 1.00, 0.00]`，预期 database 排第一（距离 0.0）。
 2. 任务 2：`query_vector` 改为 `[0.95, 0.05, 0.00]`，预期 banana 排第一（距离约 0.0）。
 3. 任务 3：`where` 改为 `{"score": {"$gte": 95}}`，预期只剩 apple（95）与 database（98）。
+
+## 实验 3 运行方式
+
+```bash
+cd lab3_semantic
+source ../course_kb/.venv/bin/activate
+export BGE_MODEL_PATH=$HOME/Desktop/seekdb-labs/models/bge-small-zh-v1.5
+for s in 00 01 02 03 04 05 06 07 08 09; do python ${s}_*.py || break; done
+```
+
+完整说明见 `lab3_semantic/README.md`。
 
 ## 阶段三：题目二运行方式
 

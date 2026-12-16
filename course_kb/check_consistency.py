@@ -58,13 +58,17 @@ def main():
     chunk_ids = {str(c["id"]) for c in all_chunks}
 
     found = set()
+    vector_metas = {}
     offset = 0
     while True:
         batch = col.get(limit=LIMIT, offset=offset, include=["metadatas"])
         ids = batch.get("ids", [])
         if not ids:
             break
-        found.update(str(i) for i in ids)
+        metas = batch.get("metadatas") or [None] * len(ids)
+        for vid, meta in zip(ids, metas):
+            found.add(str(vid))
+            vector_metas[str(vid)] = meta or {}
         offset += LIMIT
         if offset > vector_total + LIMIT:
             break
@@ -76,9 +80,37 @@ def main():
     if orphans:
         problems.append(f"[向量] 有 {len(orphans)} 条孤儿向量（示例 id={sorted(orphans)[:5]}），应清理")
 
+    # 4) 向量 metadata 的权限字段与业务库是否一致（改可见性/改归属后是否同步）
+    with db.query() as cur:
+        cur.execute(
+            """SELECT ch.id AS chunk_id, m.course_id, m.owner_id, m.visibility
+               FROM chunks ch JOIN materials m ON m.id = ch.material_id"""
+        )
+        biz_rows = cur.fetchall()
+    meta_mismatch = 0
+    for r in biz_rows:
+        meta = vector_metas.get(str(r["chunk_id"]))
+        if not meta:
+            continue
+        bad = []
+        if meta.get("course_id") != r["course_id"]:
+            bad.append("course_id")
+        if meta.get("owner_id") != r["owner_id"]:
+            bad.append("owner_id")
+        if str(meta.get("visibility")) != str(r["visibility"]):
+            bad.append("visibility")
+        if bad:
+            meta_mismatch += 1
+            if meta_mismatch <= 5:
+                problems.append(
+                    f"[元数据] chunk_id={r['chunk_id']} 的向量 metadata 与业务库不一致：{','.join(bad)}"
+                )
+    if meta_mismatch > 5:
+        problems.append(f"[元数据] 共 {meta_mismatch} 条向量 metadata 与业务库不一致，可对相关资料重建索引")
+
     print("=" * 62)
     print(f"业务库：资料 {len(materials)} 份，分块 {len(chunk_ids)} 条")
-    print(f"向量库：{vector_total} 条向量")
+    print(f"向量库：{vector_total} 条向量，元数据权限校验 {len(biz_rows) - meta_mismatch}/{len(biz_rows)} 条一致")
     if problems:
         print(f"\n发现 {len(problems)} 处不一致：")
         for p in problems:

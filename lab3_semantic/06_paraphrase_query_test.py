@@ -104,7 +104,7 @@ for i,t in enumerate(tests):
     for k in Ks:
         rv=len(set(ids[:k])&gold)/len(gold); hv=int(any(x in gold for x in ids[:k])); s['r'][k]+=rv; s['h'][k]+=hv; m[f'recall_at_{k}']=rv; m[f'hit_at_{k}']=hv
     if t['variant']=='semantic_rewrite': print(f"{t['base_query_id']} | GoldRanks={str(gr):10s} | R@5={m['recall_at_5']:.2f} | RR={rr:.3f}")
-    per.append({**t,'gold_ids':list(gold),'gold_ranks':gr,'first_gold_rank':first,'reciprocal_rank_at_10':rr,'metrics':m,'top10_ids':ids})
+    per.append({**t,'query_text':t['text'],'gold_ids':list(gold),'gold_ranks':gr,'first_gold_rank':first,'reciprocal_rank_at_10':rr,'metrics':m,'top10_ids':ids})
 metrics={}
 for v in variants:
     s=stats[v]; metrics[v]={}
