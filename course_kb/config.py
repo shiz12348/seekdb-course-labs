@@ -52,8 +52,16 @@ class Config:
     # ---- 检索与生成 ----
     TOP_K = int(os.environ.get("RAG_TOP_K", "5"))
     LLM_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
-    LLM_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-    LLM_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-chat")
+    LLM_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://open.bigmodel.cn/api/paas/v4")
+    LLM_MODEL = os.environ.get("DEEPSEEK_MODEL", "glm-4-flash")
+    # 主模型 429 限流时依次尝试的备用模型；智谱平台默认带同平台免费模型，
+    # 可用 DEEPSEEK_FALLBACK_MODELS=model1,model2 覆盖（留空则关闭回退）。
+    _default_fallbacks = "glm-4-flash-250414,glm-4-air" if "bigmodel.cn" in LLM_BASE_URL else ""
+    LLM_FALLBACK_MODELS = [
+        m.strip()
+        for m in os.environ.get("DEEPSEEK_FALLBACK_MODELS", _default_fallbacks).split(",")
+        if m.strip()
+    ]
 
     # ---- 上传限制 ----
     MAX_UPLOAD_MB = 10

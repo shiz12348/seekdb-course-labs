@@ -881,6 +881,7 @@ def ask(course_id):
     return render_template(
         "ask.html", course=course, question=question, answer=answer, hits=hits,
         used_llm=used_llm, latency=latency, history=history,
+        llm_configured=bool(Config.LLM_API_KEY),
     )
 
 

@@ -224,54 +224,66 @@ def build_prompt(question: str, hits: list[dict]) -> str:
 
 
 def call_llm(prompt: str, retries: int = 3) -> str:
-    """调用 OpenAI 兼容接口（DeepSeek / 智谱 GLM / 硅基流动等）。
+    """调用 OpenAI 兼容接口（智谱 GLM / DeepSeek / 硅基流动等）。
 
-    免费档常见 429（并发 1、访问量过大）和偶发 5xx，这里重试几次再降级，
-    并把 HTTP 状态码和返回体带进异常信息，便于页面上看出到底卡在哪。
+    默认使用智谱免费模型 glm-4-flash；主模型 429 限流时立即切换到备用免费模型
+    （Config.LLM_FALLBACK_MODELS），同一模型遇到 429/5xx 会重试几次，
+    401、402 这类重试没用的错误直接抛出，由上层降级成检索摘要。
     """
-    payload = json.dumps(
-        {
-            "model": Config.LLM_MODEL,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            "temperature": 0.2,
-            "stream": False,
-        }
-    ).encode("utf-8")
+    models = []
+    for m in [Config.LLM_MODEL] + list(getattr(Config, "LLM_FALLBACK_MODELS", [])):
+        if m and m not in models:
+            models.append(m)
 
     url = Config.LLM_BASE_URL.rstrip("/") + "/chat/completions"
     last_error = None
 
-    for attempt in range(1, retries + 1):
-        req = urllib.request.Request(
-            url,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {Config.LLM_API_KEY}",
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            return data["choices"][0]["message"]["content"].strip()
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", "ignore")[:200]
-            last_error = RuntimeError(f"HTTP {exc.code}：{body}")
-            # 429 限流 / 5xx 服务端抖动可以重试，401、402 这类重试也没用
-            if exc.code in (429, 500, 502, 503, 504) and attempt < retries:
-                time.sleep(1.5 * attempt)
-                continue
-            raise last_error from exc
-        except Exception as exc:  # 超时、连接重置
-            last_error = exc
-            if attempt < retries:
-                time.sleep(1.5 * attempt)
-                continue
-            raise
+    for model_idx, model in enumerate(models):
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": prompt},
+                ],
+                "temperature": 0.2,
+                "stream": False,
+            }
+        ).encode("utf-8")
+
+        for attempt in range(1, retries + 1):
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {Config.LLM_API_KEY}",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                return data["choices"][0]["message"]["content"].strip()
+            except urllib.error.HTTPError as exc:
+                body = exc.read().decode("utf-8", "ignore")[:200]
+                last_error = RuntimeError(f"{model} HTTP {exc.code}：{body}")
+                # 当前模型 429 限流且还有备用模型：不再空等重试，直接换下一个
+                if exc.code == 429 and model_idx < len(models) - 1:
+                    break
+                # 429 限流 / 5xx 服务端抖动可以重试，401、402 这类重试也没用
+                if exc.code in (429, 500, 502, 503, 504) and attempt < retries:
+                    time.sleep(1.5 * attempt)
+                    continue
+                raise last_error from exc
+            except Exception as exc:  # 超时、连接重置
+                last_error = exc
+                if attempt < retries:
+                    time.sleep(1.5 * attempt)
+                    continue
+                if model_idx < len(models) - 1:
+                    break
+                raise
 
     raise last_error if last_error else RuntimeError("大模型调用失败")
 

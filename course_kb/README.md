@@ -63,13 +63,15 @@ cp .env.example .env     # 然后编辑 .env
 ```
 
 ```ini
-# 智谱 GLM Flash（免费档，手机号注册即可，国内直连）
+# 智谱 GLM-4-Flash（免费档，手机号注册即可，国内直连）
 DEEPSEEK_API_KEY=你的Key
 DEEPSEEK_BASE_URL=https://open.bigmodel.cn/api/paas/v4
-DEEPSEEK_MODEL=glm-4.7-flash
+DEEPSEEK_MODEL=glm-4-flash
+# 可选：主模型 429 限流时自动切换的备用免费模型
+DEEPSEEK_FALLBACK_MODELS=glm-4-flash-250414,glm-4-air
 ```
 
-也支持 DeepSeek 官方（`https://api.deepseek.com` + `deepseek-chat`）和硅基流动（`https://api.siliconflow.cn/v1` + `Qwen/Qwen2.5-7B-Instruct`）。**`.env` 已在 `.gitignore` 里，不要把 Key 写进 `config.py` 或任何会提交的文件**；换成上述任一服务都不需要改代码，接口走的是 OpenAI 兼容的 `/chat/completions`。
+也支持 DeepSeek 官方（`https://api.deepseek.com` + `deepseek-chat`）和硅基流动（`https://api.siliconflow.cn/v1` + `Qwen/Qwen2.5-7B-Instruct`）。**`.env` 已在 `.gitignore` 里，不要把 Key 写进 `config.py` 或任何会提交的文件**；换成上述任一服务都不需要改代码，接口走的是 OpenAI 兼容的 `/chat/completions`。智谱平台若 `glm-4.7-flash` 返回 HTTP 429（code 1305 访问量过大），改用 `glm-4-flash` 即可；代码在 429 时也会自动回退到 `DEEPSEEK_FALLBACK_MODELS` 中的模型。
 
 ### 测试账号（密码统一 `123456`）
 

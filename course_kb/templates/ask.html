@@ -17,7 +17,7 @@
 {% if answer %}
 <div class="card">
   <h3>回答
-    <small>{{ '由大模型基于检索资料生成' if used_llm else '未配置大模型 Key，降级为检索片段摘要' }} · 耗时 {{ latency }} ms</small>
+    <small>{% if used_llm %}由大模型基于检索资料生成{% elif llm_configured %}大模型调用未成功，已降级为检索片段摘要{% else %}未配置大模型 Key，已降级为检索片段摘要{% endif %} · 耗时 {{ latency }} ms</small>
   </h3>
   <div class="answer">{{ answer }}</div>
 </div>
