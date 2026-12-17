@@ -147,6 +147,12 @@ def delete_material_vectors(material_id: int) -> None:
     col.delete(where={"material_id": int(material_id)})
 
 
+def delete_course_vectors(course_id: int) -> None:
+    """删除某门课程在向量库中的全部向量（课程删除时使用）。"""
+    col = get_collection()
+    col.delete(where={"course_id": int(course_id)})
+
+
 # ----------------------------------------------------------------------------
 # 权限过滤 + 检索
 # ----------------------------------------------------------------------------

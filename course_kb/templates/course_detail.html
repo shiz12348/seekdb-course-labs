@@ -11,6 +11,15 @@
   <p class="meta">资料 {{ mstat.total or 0 }} 份（公开 {{ mstat.public_cnt or 0 }} / 私有 {{ mstat.private_cnt or 0 }}），
      已建立索引 {{ mstat.ready_cnt or 0 }} 份</p>
   <a class="btn" href="{{ url_for('ask', course_id=course.id) }}">进入课程问答（RAG）</a>
+  {% if is_owner %}
+  <div class="row" style="gap:8px;margin-top:10px">
+    <a class="btn small gray" href="{{ url_for('edit_course', course_id=course.id) }}">编辑课程</a>
+    <form class="inline" method="post" action="{{ url_for('delete_course', course_id=course.id) }}"
+          onsubmit="return confirm('删除课程会同时删除课程资料、分块和检索向量，确认删除？')">
+      <button class="small danger" type="submit">删除课程</button>
+    </form>
+  </div>
+  {% endif %}
 </div>
 
 <div class="card">
@@ -36,7 +45,34 @@
 </div>
 
 <div class="card">
-  <h3>资料列表</h3>
+  <h3>资料列表 <small>当前显示 {{ materials|length }} 份</small></h3>
+  <form method="get" class="row" style="align-items:flex-end;gap:12px;margin-bottom:12px">
+    <div style="flex:2">
+      <label>资料关键词</label>
+      <input type="text" name="q" value="{{ q }}" placeholder="资料标题或文件名">
+    </div>
+    <div>
+      <label>文件类型</label>
+      <select name="file_type">
+        <option value="" {% if not file_type %}selected{% endif %}>全部类型</option>
+        {% for ft in file_types %}
+        <option value="{{ ft }}" {% if file_type == ft %}selected{% endif %}>{{ ft }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label>可见性</label>
+      <select name="visibility">
+        <option value="" {% if not visibility_filter %}selected{% endif %}>全部</option>
+        <option value="public" {% if visibility_filter == 'public' %}selected{% endif %}>公开</option>
+        <option value="private" {% if visibility_filter == 'private' %}selected{% endif %}>私有</option>
+      </select>
+    </div>
+    <div>
+      <button type="submit">查询</button>
+      <a class="btn small gray" href="{{ url_for('course_detail', course_id=course.id) }}">重置</a>
+    </div>
+  </form>
   {% if materials %}
   <table>
     <thead>
@@ -75,7 +111,11 @@
     </tbody>
   </table>
   {% else %}
+  {% if q or file_type or visibility_filter %}
+  <p class="empty">没有符合条件的资料。</p>
+  {% else %}
   <p class="empty">暂无资料。{% if is_owner %}上传课件或教学大纲后，学生就能在问答中检索到。{% else %}你只能看到教师公开资料和自己上传的资料。{% endif %}</p>
+  {% endif %}
   {% endif %}
 </div>
 

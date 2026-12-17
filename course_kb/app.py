@@ -4,10 +4,12 @@
 两库通过 chunks.id 关联：MySQL 里的一行分块 == 向量库里的一条向量。
 """
 import os
+import shutil
 import time
 import uuid
 from datetime import datetime
 
+import pymysql
 from flask import (
     Flask, abort, flash, g, jsonify, redirect, render_template, request,
     session, url_for,
@@ -219,30 +221,230 @@ def profile():
 @login_required
 def courses():
     user = current_user()
+    q = request.args.get("q", "").strip()
+    status_filter = request.args.get("status", "") if user["role"] == "student" else ""
+    like = f"%{q}%" if q else None
+
     with db.query() as cur:
         if user["role"] == "student":
-            cur.execute(
-                """SELECT c.*, u.real_name AS teacher_name,
-                          (SELECT e.status FROM enrollments e
-                            WHERE e.course_id=c.id AND e.student_id=%s) AS my_status
-                   FROM courses c JOIN users u ON u.id=c.teacher_id
-                   ORDER BY c.id""",
-                (user["id"],),
-            )
+            sql = """SELECT c.*, u.real_name AS teacher_name,
+                            (SELECT e.status FROM enrollments e
+                              WHERE e.course_id=c.id AND e.student_id=%s) AS my_status
+                     FROM courses c JOIN users u ON u.id=c.teacher_id
+                     WHERE 1=1"""
+            params = [user["id"]]
+            if like:
+                sql += """ AND (c.course_code LIKE %s OR c.name LIKE %s
+                              OR c.term LIKE %s OR u.real_name LIKE %s)"""
+                params += [like, like, like, like]
+            if status_filter == "selected":
+                sql += """ AND EXISTS (SELECT 1 FROM enrollments e
+                              WHERE e.course_id=c.id AND e.student_id=%s
+                                AND e.status='active')"""
+                params.append(user["id"])
+            elif status_filter == "unselected":
+                sql += """ AND NOT EXISTS (SELECT 1 FROM enrollments e
+                                      WHERE e.course_id=c.id AND e.student_id=%s
+                                        AND e.status='active')"""
+                params.append(user["id"])
+            else:
+                status_filter = ""
+            sql += " ORDER BY c.id"
+            cur.execute(sql, params)
         else:
-            cur.execute(
-                """SELECT c.*, u.real_name AS teacher_name,
-                          (SELECT COUNT(*) FROM enrollments e
-                            WHERE e.course_id=c.id AND e.status='active') AS active_count
-                   FROM courses c JOIN users u ON u.id=c.teacher_id
-                   WHERE c.teacher_id=%s ORDER BY c.id""",
-                (user["id"],),
-            )
+            sql = """SELECT c.*, u.real_name AS teacher_name,
+                            (SELECT COUNT(*) FROM enrollments e
+                              WHERE e.course_id=c.id AND e.status='active') AS active_count
+                     FROM courses c JOIN users u ON u.id=c.teacher_id
+                     WHERE c.teacher_id=%s"""
+            params = [user["id"]]
+            if like:
+                sql += """ AND (c.course_code LIKE %s OR c.name LIKE %s
+                              OR c.term LIKE %s OR u.real_name LIKE %s)"""
+                params += [like, like, like, like]
+            sql += " ORDER BY c.id"
+            cur.execute(sql, params)
         rows = cur.fetchall()
 
     for c in rows:
         c["is_mine"] = (user["role"] == "teacher" and c["teacher_id"] == user["id"])
-    return render_template("courses.html", courses=rows)
+    return render_template("courses.html", courses=rows, q=q, status=status_filter)
+
+
+def _parse_course_form():
+    """解析并校验课程表单，返回可写入 courses 表的数据。"""
+    data = {
+        "course_code": request.form.get("course_code", "").strip(),
+        "name": request.form.get("name", "").strip(),
+        "term": request.form.get("term", "").strip(),
+        "capacity_raw": request.form.get("capacity", "").strip(),
+        "description": request.form.get("description", "").strip(),
+    }
+    errors = []
+    if not data["course_code"]:
+        errors.append("课程号不能为空")
+    elif len(data["course_code"]) > 30:
+        errors.append("课程号不能超过 30 个字符")
+    if not data["name"]:
+        errors.append("课程名称不能为空")
+    elif len(data["name"]) > 100:
+        errors.append("课程名称不能超过 100 个字符")
+    if not data["term"]:
+        errors.append("学期不能为空")
+    elif len(data["term"]) > 30:
+        errors.append("学期不能超过 30 个字符")
+    capacity = None
+    try:
+        capacity = int(data["capacity_raw"])
+    except (TypeError, ValueError):
+        errors.append("课程容量必须是正整数")
+    else:
+        if capacity <= 0:
+            errors.append("课程容量必须大于 0")
+    if errors:
+        raise BusinessError("；".join(errors) + "。")
+    return {
+        "course_code": data["course_code"],
+        "name": data["name"],
+        "term": data["term"],
+        "capacity": capacity,
+        "description": data["description"] or None,
+    }
+
+
+def _owned_course_or_abort(course_id):
+    """取课程并确认当前教师是课程负责人，否则返回 403/404。"""
+    user = current_user()
+    course = get_course(course_id)
+    if course["teacher_id"] != user["id"]:
+        abort(403, description="只能管理自己负责的课程。")
+    return course
+
+
+@app.route("/courses/new", methods=["GET", "POST"])
+@role_required("teacher")
+def new_course():
+    if request.method == "POST":
+        try:
+            data = _parse_course_form()
+            with db.transaction() as cur:
+                cur.execute("SELECT id FROM courses WHERE course_code=%s",
+                            (data["course_code"],))
+                if cur.fetchone():
+                    raise BusinessError(f"课程号 {data['course_code']} 已存在。")
+                cur.execute(
+                    """INSERT INTO courses
+                       (course_code, name, teacher_id, term, capacity, enrolled_count, description)
+                       VALUES (%s,%s,%s,%s,%s,0,%s)""",
+                    (data["course_code"], data["name"], current_user()["id"],
+                     data["term"], data["capacity"], data["description"]),
+                )
+                new_id = cur.lastrowid
+            flash("课程创建成功。", "ok")
+            return redirect(url_for("course_detail", course_id=new_id))
+        except BusinessError as exc:
+            flash(str(exc), "error")
+            return render_template("course_form.html", course=None,
+                                   form=request.form), 400
+        except pymysql.err.IntegrityError:
+            flash("课程号已存在或数据不符合约束，请检查后重试。", "error")
+            return render_template("course_form.html", course=None,
+                                   form=request.form), 400
+    return render_template("course_form.html", course=None, form={})
+
+
+@app.route("/courses/<int:course_id>/edit", methods=["GET", "POST"])
+@role_required("teacher")
+def edit_course(course_id):
+    course = _owned_course_or_abort(course_id)
+    if request.method == "POST":
+        try:
+            data = _parse_course_form()
+            with db.transaction() as cur:
+                cur.execute("SELECT teacher_id FROM courses WHERE id=%s FOR UPDATE",
+                            (course_id,))
+                current = cur.fetchone()
+                if not current:
+                    raise BusinessError("课程不存在。")
+                if current["teacher_id"] != current_user()["id"]:
+                    abort(403, description="只能管理自己负责的课程。")
+                cur.execute(
+                    "SELECT id FROM courses WHERE course_code=%s AND id<>%s",
+                    (data["course_code"], course_id),
+                )
+                if cur.fetchone():
+                    raise BusinessError(f"课程号 {data['course_code']} 已存在。")
+                cur.execute(
+                    "SELECT COUNT(*) AS n FROM enrollments WHERE course_id=%s AND status='active'",
+                    (course_id,),
+                )
+                active = cur.fetchone()["n"]
+                if data["capacity"] < active:
+                    raise BusinessError(f"课程容量不能小于当前在修人数（{active}）。")
+                cur.execute(
+                    """UPDATE courses
+                       SET course_code=%s, name=%s, term=%s, capacity=%s, description=%s
+                       WHERE id=%s""",
+                    (data["course_code"], data["name"], data["term"],
+                     data["capacity"], data["description"], course_id),
+                )
+            flash("课程信息已更新。", "ok")
+            return redirect(url_for("course_detail", course_id=course_id))
+        except BusinessError as exc:
+            flash(str(exc), "error")
+            return render_template("course_form.html", course=course,
+                                   form=request.form), 400
+        except pymysql.err.IntegrityError:
+            flash("保存失败：课程号已存在或数据不符合约束。", "error")
+            return render_template("course_form.html", course=course,
+                                   form=request.form), 400
+    form = {k: course[k] for k in ("course_code", "name", "term", "capacity", "description")}
+    return render_template("course_form.html", course=course, form=form)
+
+
+@app.route("/courses/<int:course_id>/delete", methods=["POST"])
+@role_required("teacher")
+def delete_course(course_id):
+    _owned_course_or_abort(course_id)
+    stored_paths = []
+    try:
+        with db.transaction() as cur:
+            cur.execute("SELECT id FROM courses WHERE id=%s FOR UPDATE", (course_id,))
+            if not cur.fetchone():
+                raise BusinessError("课程不存在。")
+            cur.execute(
+                "SELECT COUNT(*) AS n FROM enrollments WHERE course_id=%s AND status='active'",
+                (course_id,),
+            )
+            active = cur.fetchone()["n"]
+            if active:
+                raise BusinessError(
+                    f"课程还有 {active} 名在修学生，请先让学生退课后再删除。"
+                )
+            cur.execute("SELECT stored_path FROM materials WHERE course_id=%s", (course_id,))
+            stored_paths = [row["stored_path"] for row in cur.fetchall()]
+            cur.execute("DELETE FROM courses WHERE id=%s", (course_id,))
+
+        vector_error = None
+        try:
+            rag.delete_course_vectors(course_id)
+        except Exception as exc:
+            vector_error = exc
+        for path in stored_paths:
+            try:
+                if path and os.path.exists(path):
+                    os.remove(path)
+            except OSError:
+                pass
+        shutil.rmtree(os.path.join(Config.UPLOAD_DIR, str(course_id)), ignore_errors=True)
+        if vector_error:
+            flash(f"课程已删除，但向量清理失败：{vector_error}。请运行 check_consistency.py 检查。",
+                  "error")
+        else:
+            flash("课程已删除，资料、分块与向量已同步清理。", "ok")
+    except BusinessError as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("courses"))
 
 
 @app.route("/courses/<int:course_id>/enroll", methods=["POST"])
@@ -335,15 +537,35 @@ def course_detail(course_id):
     except BusinessError as exc:
         abort(403, description=str(exc))
 
+    q = request.args.get("q", "").strip()
+    file_type = request.args.get("file_type", "").strip()
+    if file_type not in Config.ALLOWED_EXT:
+        file_type = ""
+    visibility_filter = request.args.get("visibility", "").strip()
+    if visibility_filter not in ("public", "private"):
+        visibility_filter = ""
+    like = f"%{q}%" if q else None
+
     with db.query() as cur:
         # 教师与学生使用同一资料可见范围：本课程公开资料 + 本人上传的资料。
         # 教师不会看到（也无法检索到）学生上传的私有笔记。
+        conditions = "m.course_id=%s AND (m.visibility='public' OR m.owner_id=%s)"
+        params = [course_id, user["id"]]
+        if like:
+            conditions += " AND (m.title LIKE %s OR m.filename LIKE %s)"
+            params += [like, like]
+        if file_type:
+            conditions += " AND m.file_type=%s"
+            params.append(file_type)
+        if visibility_filter:
+            conditions += " AND m.visibility=%s"
+            params.append(visibility_filter)
         cur.execute(
-            """SELECT m.*, u.real_name AS owner_name, u.role AS owner_role
-               FROM materials m JOIN users u ON u.id=m.owner_id
-               WHERE m.course_id=%s AND (m.visibility='public' OR m.owner_id=%s)
-               ORDER BY m.uploaded_at DESC""",
-            (course_id, user["id"]),
+            f"""SELECT m.*, u.real_name AS owner_name, u.role AS owner_role
+                FROM materials m JOIN users u ON u.id=m.owner_id
+                WHERE {conditions}
+                ORDER BY m.uploaded_at DESC""",
+            params,
         )
         materials = cur.fetchall()
 
@@ -373,6 +595,8 @@ def course_detail(course_id):
         "course_detail.html", course=course, materials=materials, mstat=mstat,
         is_owner=is_owner, is_enrolled=is_enrolled, students=students,
         max_mb=Config.MAX_UPLOAD_MB, allowed=", ".join(sorted(Config.ALLOWED_EXT)),
+        file_types=sorted(Config.ALLOWED_EXT), q=q, file_type=file_type,
+        visibility_filter=visibility_filter,
     )
 
 
