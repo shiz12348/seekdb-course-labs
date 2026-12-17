@@ -150,15 +150,13 @@ def delete_material_vectors(material_id: int) -> None:
 # ----------------------------------------------------------------------------
 # 权限过滤 + 检索
 # ----------------------------------------------------------------------------
-def build_permission_filter(course_id: int, user_id: int, is_course_teacher: bool) -> dict:
+def build_permission_filter(course_id: int, user_id: int) -> dict:
     """
-    检索条件在向量库这一层就限定死：
-    - 课程教师：本课程全部资料
-    - 学生：本课程的教师公共资料 + 自己上传的个人资料
-    绝不把其他学生的私人资料放进候选集。
+    检索条件在向量库这一层就限定死（教师与学生使用同一规则）：
+    - 本课程公开资料；
+    - 自己上传的资料（含自己的私有资料）。
+    因此教师不会检索到学生的私有资料，学生也不会检索到其他学生的私有资料。
     """
-    if is_course_teacher:
-        return {"course_id": int(course_id)}
     return {
         "$and": [
             {"course_id": int(course_id)},
@@ -167,7 +165,7 @@ def build_permission_filter(course_id: int, user_id: int, is_course_teacher: boo
     }
 
 
-def search(course_id: int, user_id: int, is_course_teacher: bool, question: str,
+def search(course_id: int, user_id: int, question: str,
            top_k: int = None) -> list[dict]:
     top_k = top_k or Config.TOP_K
     col = get_collection()
@@ -175,7 +173,7 @@ def search(course_id: int, user_id: int, is_course_teacher: bool, question: str,
     result = col.query(
         query_embeddings=[vector],
         n_results=top_k,
-        where=build_permission_filter(course_id, user_id, is_course_teacher),
+        where=build_permission_filter(course_id, user_id),
         include=["documents", "metadatas", "distances"],
     )
 

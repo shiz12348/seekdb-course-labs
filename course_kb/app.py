@@ -336,21 +336,15 @@ def course_detail(course_id):
         abort(403, description=str(exc))
 
     with db.query() as cur:
-        if is_owner:
-            cur.execute(
-                """SELECT m.*, u.real_name AS owner_name, u.role AS owner_role
-                   FROM materials m JOIN users u ON u.id=m.owner_id
-                   WHERE m.course_id=%s ORDER BY m.uploaded_at DESC""",
-                (course_id,),
-            )
-        else:
-            cur.execute(
-                """SELECT m.*, u.real_name AS owner_name, u.role AS owner_role
-                   FROM materials m JOIN users u ON u.id=m.owner_id
-                   WHERE m.course_id=%s AND (m.visibility='public' OR m.owner_id=%s)
-                   ORDER BY m.uploaded_at DESC""",
-                (course_id, user["id"]),
-            )
+        # 教师与学生使用同一资料可见范围：本课程公开资料 + 本人上传的资料。
+        # 教师不会看到（也无法检索到）学生上传的私有笔记。
+        cur.execute(
+            """SELECT m.*, u.real_name AS owner_name, u.role AS owner_role
+               FROM materials m JOIN users u ON u.id=m.owner_id
+               WHERE m.course_id=%s AND (m.visibility='public' OR m.owner_id=%s)
+               ORDER BY m.uploaded_at DESC""",
+            (course_id, user["id"]),
+        )
         materials = cur.fetchall()
 
         cur.execute(
@@ -358,8 +352,9 @@ def course_detail(course_id):
                       SUM(m.visibility='public') AS public_cnt,
                       SUM(m.visibility='private') AS private_cnt,
                       SUM(m.index_status='ready') AS ready_cnt
-               FROM materials m WHERE m.course_id=%s""",
-            (course_id,),
+               FROM materials m
+               WHERE m.course_id=%s AND (m.visibility='public' OR m.owner_id=%s)""",
+            (course_id, user["id"]),
         )
         mstat = cur.fetchone()
 
@@ -504,9 +499,9 @@ def delete_material(material_id):
     if not m:
         abort(404, description="资料不存在。")
 
-    # 权限：上传者本人，或该课程的授课教师
-    if user["id"] != m["owner_id"] and user["id"] != m["teacher_id"]:
-        abort(403, description="你无权删除他人的资料。")
+    # 权限：只有上传者本人可以删除；课程教师不能删除或修改学生的私有资料
+    if user["id"] != m["owner_id"]:
+        abort(403, description="你只能删除自己上传的资料。")
 
     try:
         # 先业务库（在同一事务里删分块与资料元数据），再删向量库，保证不会残留可检索的幽灵片段
@@ -544,8 +539,8 @@ def change_visibility(material_id):
         m = cur.fetchone()
     if not m:
         abort(404, description="资料不存在。")
-    if m["teacher_id"] != user["id"]:
-        abort(403, description="只能调整自己负责课程的资料权限。")
+    if m["teacher_id"] != user["id"] or m["owner_id"] != user["id"]:
+        abort(403, description="只能调整自己负责课程中本人上传的教学资料的可见性。")
 
     with db.transaction() as cur:
         cur.execute("UPDATE materials SET visibility=%s WHERE id=%s", (new_vis, material_id))
@@ -601,8 +596,8 @@ def reindex(material_id):
         m = cur.fetchone()
     if not m:
         abort(404, description="资料不存在。")
-    if user["id"] not in (m["owner_id"], m["teacher_id"]):
-        abort(403, description="无权重建该资料的索引。")
+    if user["id"] != m["owner_id"]:
+        abort(403, description="只能重建自己上传资料的索引。")
     try:
         reindex_material(material_id)
         flash("重新索引完成。", "ok")
@@ -619,7 +614,7 @@ def reindex(material_id):
 def ask(course_id):
     user = current_user()
     try:
-        course, is_owner, _ = course_access(course_id)
+        course, _, _ = course_access(course_id)
     except BusinessError as exc:
         abort(403, description=str(exc))
 
@@ -633,12 +628,12 @@ def ask(course_id):
         else:
             start = time.time()
             try:
-                raw_hits = rag.search(course_id, user["id"], is_owner, question)
+                raw_hits = rag.search(course_id, user["id"], question)
             except Exception as exc:
                 flash(f"检索失败：{exc}", "error")
                 raw_hits = []
 
-            hits = enrich_hits(raw_hits, course_id, user["id"], is_owner)
+            hits = enrich_hits(raw_hits, course_id, user["id"])
             answer, used_llm = rag.generate_answer(question, hits)
             latency = int((time.time() - start) * 1000)
 
@@ -661,11 +656,11 @@ def ask(course_id):
 
     return render_template(
         "ask.html", course=course, question=question, answer=answer, hits=hits,
-        used_llm=used_llm, latency=latency, history=history, is_owner=is_owner,
+        used_llm=used_llm, latency=latency, history=history,
     )
 
 
-def enrich_hits(raw_hits, course_id, user_id, is_owner):
+def enrich_hits(raw_hits, course_id, user_id):
     """把向量命中回查业务库，补齐《资料名》、上传者等结构化信息，并做二次权限校验。"""
     if not raw_hits:
         return []
@@ -691,10 +686,10 @@ def enrich_hits(raw_hits, course_id, user_id, is_owner):
             continue  # 业务库已删除 → 该片段不再展示
         allowed = (
             row["course_id"] == course_id
-            and (is_owner or row["visibility"] == "public" or row["owner_id"] == user_id)
+            and (row["visibility"] == "public" or row["owner_id"] == user_id)
         )
         if not allowed:
-            continue  # 二次兜底：即使向量库元数据过期，也不会越权引用
+            continue  # 二次兜底：教师与学生同一规则，即使向量库元数据过期也不越权引用
         hit["material_title"] = row["title"]
         hit["owner_name"] = row["owner_name"]
         hit["owner_role"] = row["owner_role"]

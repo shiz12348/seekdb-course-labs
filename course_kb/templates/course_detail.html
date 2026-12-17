@@ -52,18 +52,18 @@
         <td><span class="badge {{ m.index_status }}">{{ {'ready':'已索引','failed':'失败','pending':'处理中'}[m.index_status] }}</span></td>
         <td>{{ m.chunk_count }}</td>
         <td>
-          {% if is_owner and m.index_status == 'failed' %}
+          {% if m.owner_id == user.id and m.index_status == 'failed' %}
           <form class="inline" method="post" action="{{ url_for('reindex', material_id=m.id) }}">
             <button class="small gray" type="submit">重建索引</button>
           </form>
           {% endif %}
-          {% if is_owner and m.owner_role == 'teacher' %}
+          {% if user.role == 'teacher' and m.owner_id == user.id %}
           <form class="inline" method="post" action="{{ url_for('change_visibility', material_id=m.id) }}">
             <input type="hidden" name="visibility" value="{{ 'private' if m.visibility=='public' else 'public' }}">
             <button class="small gray" type="submit">{{ '设为私有' if m.visibility=='public' else '设为公开' }}</button>
           </form>
           {% endif %}
-          {% if is_owner or m.owner_id == user.id %}
+          {% if m.owner_id == user.id %}
           <form class="inline" method="post" action="{{ url_for('delete_material', material_id=m.id) }}"
                 onsubmit="return confirm('删除后不可恢复，且会同步清理检索数据。确认删除？')">
             <button class="small danger" type="submit">删除</button>
