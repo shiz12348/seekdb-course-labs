@@ -23,7 +23,7 @@
 | Python | 3.12.x |
 | 虚拟环境 | venv（`.venv`） |
 | pyseekdb | 1.4.0.post1 |
-| sentence-transformers | 6.1.0 及以上（实验 1 与阶段三使用） |
+| sentence-transformers | 6.1.0 及以上（实验 1、实验 3 与阶段三使用） |
 | Embedding | bge-small-zh-v1.5，512 维，CPU |
 | 业务库 | MySQL 8.0（阶段三） |
 
@@ -124,9 +124,3 @@ bash run.sh          # 建表 → 灌演示数据 → http://127.0.0.1:5000
 - Ubuntu 24.04 默认没有 `gedit`，需要图形编辑器时用 `gnome-text-editor`。
 - 向量维度与集合定义必须一致，集合声明 3 维时写入 4 维会报 `Invalid argument code=1210`。
 - Ubuntu 的 MySQL 8.0 里 root 默认走 `auth_socket`，应用连接请另建业务账号（见 `course_kb/README.md` 第三节）。
-
-## 后续计划
-
-- 补齐 `lab1_rag/`：BGE 编码、CMRC 切块、SeekDB 建库、Recall@K 评价、RAG Prompt 与模型调用。
-- 阶段三系统在虚拟机内联调，补运行截图与验收演示记录。
-
