@@ -1,0 +1,84 @@
+digraph course_kb_er {
+  graph [rankdir=LR, splines=polyline, nodesep=0.45, ranksep=0.95,
+         bgcolor="white", pad=0.25, fontname="Noto Sans CJK SC", fontsize=12,
+         label="课程知识库 ER 图（PK 主键 / FK 外键 / UK 唯一约束）",
+         labelloc="t", labeljust="l"];
+  node [shape=plaintext, fontname="Noto Sans CJK SC", fontsize=11, margin=0];
+  edge [color="#6B7A8F", fontname="Noto Sans CJK SC", fontsize=10,
+        arrowhead=crow, arrowsize=0.75, penwidth=1.2];
+
+  users [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4">
+      <TR><TD COLSPAN="2" BGCOLOR="#1F4E79"><FONT COLOR="white"><B>users（用户）</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT"><B>PK</B></TD><TD ALIGN="LEFT">id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">username VARCHAR(50) <B>UK</B></TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">role ENUM('teacher','student')</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">real_name VARCHAR(50)</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">student_no VARCHAR(30)</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">email VARCHAR(100)</TD></TR>
+    </TABLE>>];
+
+  courses [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4">
+      <TR><TD COLSPAN="2" BGCOLOR="#1F4E79"><FONT COLOR="white"><B>courses（课程）</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT"><B>PK</B></TD><TD ALIGN="LEFT">id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">course_code VARCHAR(30) <B>UK</B></TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">name VARCHAR(100)</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B></TD><TD ALIGN="LEFT">teacher_id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">term VARCHAR(30)</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">capacity INT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">enrolled_count INT</TD></TR>
+    </TABLE>>];
+
+  enrollments [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4">
+      <TR><TD COLSPAN="2" BGCOLOR="#4472C4"><FONT COLOR="white"><B>enrollments（选课）</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT"><B>PK</B></TD><TD ALIGN="LEFT">id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B></TD><TD ALIGN="LEFT">course_id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B></TD><TD ALIGN="LEFT">student_id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">status ENUM('active','dropped')</TD></TR>
+      <TR><TD COLSPAN="2" ALIGN="LEFT"><FONT POINT-SIZE="9"><B>UK</B> (course_id, student_id)</FONT></TD></TR>
+    </TABLE>>];
+
+  materials [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4">
+      <TR><TD COLSPAN="2" BGCOLOR="#2E7D32"><FONT COLOR="white"><B>materials（资料）</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT"><B>PK</B></TD><TD ALIGN="LEFT">id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B></TD><TD ALIGN="LEFT">course_id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B></TD><TD ALIGN="LEFT">owner_id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">title VARCHAR(200)</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">visibility ENUM('public','private')</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">index_status ENUM(...)</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">chunk_count INT</TD></TR>
+    </TABLE>>];
+
+  chunks [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4">
+      <TR><TD COLSPAN="2" BGCOLOR="#BF8F00"><FONT COLOR="white"><B>chunks（分块）</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT"><B>PK</B></TD><TD ALIGN="LEFT">id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B></TD><TD ALIGN="LEFT">material_id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">chunk_index INT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">content TEXT</TD></TR>
+      <TR><TD COLSPAN="2" ALIGN="LEFT"><FONT POINT-SIZE="9"><B>UK</B> (material_id, chunk_index)</FONT></TD></TR>
+    </TABLE>>];
+
+  qa_logs [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4">
+      <TR><TD COLSPAN="2" BGCOLOR="#7B5EA7"><FONT COLOR="white"><B>qa_logs（问答记录）</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT"><B>PK</B></TD><TD ALIGN="LEFT">id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B></TD><TD ALIGN="LEFT">user_id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B></TD><TD ALIGN="LEFT">course_id INT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">question TEXT</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">used_llm TINYINT(1)</TD></TR>
+      <TR><TD ALIGN="LEFT"></TD><TD ALIGN="LEFT">latency_ms INT</TD></TR>
+    </TABLE>>];
+
+  users -> courses [label="1:N 任教\n(teacher_id)"];
+  users -> enrollments [label="1:N 选修\n(student_id)"];
+  courses -> enrollments [label="1:N 包含\n(course_id)"];
+  users -> materials [label="1:N 上传\n(owner_id)"];
+  courses -> materials [label="1:N 包含\n(course_id)"];
+  materials -> chunks [label="1:N 切分\n(material_id)"];
+  users -> qa_logs [label="1:N 提问\n(user_id)"];
+  courses -> qa_logs [label="1:N 记录\n(course_id)"];
+}

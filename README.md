@@ -70,6 +70,8 @@ seekdb-course-labs/
 │   ├── templates/ static/     # 页面模板与样式
 │   └── README.md              # 题目二的详细说明（需求对照、索引设计、演示脚本）
 └── docs/                      # 实验报告与验收文档
+    ├── 数据库设计文档.md       # ER 图、关系模式、表结构、约束与索引设计
+    ├── images/er_diagram.png  # ER 图（另有 .dot/.svg 源文件）
     ├── 实验0_实验报告.docx
     ├── 实验3_语义查询实验报告.docx
     ├── 题目二_智能课程管理与学习知识库实验报告.docx
